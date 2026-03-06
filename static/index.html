@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 智能导购助手 - 实习项目展示</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        .chat-bubble { border-radius: 18px; max-width: 80%; }
+        .product-card:hover { transform: translateY(-5px); transition: 0.3s; }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col">
+    <div id="app" class="flex flex-col h-full max-w-4xl mx-auto w-full bg-white shadow-xl">
+        <header class="bg-blue-600 text-white p-4 text-center font-bold text-xl shadow-md">
+            🚀 多模态 AI 智能导购 Agent
+        </header>
+
+        <main class="flex-1 overflow-y-auto p-4 space-y-4" id="chat-box">
+            <div v-for="(msg, i) in messages" :key="i" :class="['flex', msg.role === 'user' ? 'justify-end' : 'justify-start']">
+                <div :class="['chat-bubble p-3 shadow-sm', msg.role === 'user' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800']">
+                    <p class="whitespace-pre-wrap">{{ msg.content }}</p>
+                    <div v-if="msg.items && msg.items.length > 0" class="mt-4 grid grid-cols-2 gap-2 text-black text-sm">
+                        <div v-for="item in msg.items" class="product-card bg-white p-2 rounded border">
+                            <img :src="item.image_url" class="h-24 w-full object-cover rounded mb-1">
+                            <div class="font-bold truncate">{{ item.title }}</div>
+                            <div class="text-red-500 font-bold">￥{{ item.price }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div v-if="loading" class="text-gray-400 text-sm italic">Agent 正在思考并检索库中商品...</div>
+        </main>
+
+        <footer class="p-4 border-t bg-gray-50">
+            <div class="flex flex-col gap-2">
+                <div class="flex items-center gap-2">
+                    <input type="file" id="img-upload" @change="handleFileUpload" class="hidden" accept="image/*">
+                    <button @click="triggerUpload" class="bg-gray-200 p-2 rounded hover:bg-gray-300">📷 上传图片</button>
+                    <span v-if="selectedFile" class="text-xs text-blue-500 italic">已选: {{ selectedFile.name }}</span>
+                </div>
+                <div class="flex gap-2">
+                    <input v-model="userInput" @keyup.enter="sendMessage" type="text" placeholder="输入需求（如：黑色运动鞋）..." class="flex-1 border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button @click="sendMessage" class="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 disabled:bg-gray-400" :disabled="loading">发送</button>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const { createApp, ref, nextTick } = Vue;
+        createApp({
+            setup() {
+                const userInput = ref('');
+                const selectedFile = ref(null);
+                const loading = ref(false);
+                const messages = ref([{ role: 'assistant', content: '您好！我是您的智能导购助手。您可以直接输入需求，或者上传图片让我帮您找相似款。' }]);
+
+                const triggerUpload = () => document.getElementById('img-upload').click();
+                const handleFileUpload = (e) => selectedFile.value = e.target.files[0];
+
+                const sendMessage = async () => {
+                    if (!userInput.value && !selectedFile.value) return;
+                    
+                    const userMsg = userInput.value || "发送了一张图片";
+                    messages.value.push({ role: 'user', content: userMsg });
+                    loading.value = true;
+
+                    const formData = new FormData();
+                    formData.append('query', userInput.value);
+                    if (selectedFile.value) formData.append('image', selectedFile.value);
+
+                    try {
+                        const res = await fetch('/api/v1/chat', { method: 'POST', body: formData });
+                        const result = await res.json();
+                        
+                        messages.value.push({
+                            role: 'assistant',
+                            content: result.data.answer,
+                            items: result.data.items
+                        });
+                    } catch (e) {
+                        messages.value.push({ role: 'assistant', content: '抱歉，服务器出错了。' });
+                    } finally {
+                        loading.value = false;
+                        userInput.value = '';
+                        selectedFile.value = null;
+                        nextTick(() => {
+                            const box = document.getElementById('chat-box');
+                            box.scrollTop = box.scrollHeight;
+                        });
+                    }
+                };
+
+                return { userInput, messages, loading, sendMessage, triggerUpload, handleFileUpload, selectedFile };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
